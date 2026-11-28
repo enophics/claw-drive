@@ -1,0 +1,164 @@
+# Claw Terminal Catalog Agent Guide
+
+## Purpose
+
+This repository is the Claw-specific catalog application. It owns the scripted state suite, authored taxonomy, variant manifests, raw frame artifacts, browser renderer, review interactions, and deployment.
+
+Claw Drive is the generic lifecycle and automation module. Do not move catalog concepts, Claw screen IDs, taxonomies, or comparison UI into Drive.
+
+## Architecture
+
+```text
+Claw simulation protocol
+  ui.capture -> normalized terminal frame
+            |
+Claw Drive
+  isolated lifecycle + typed UI/LLM control
+            |
+Terminal catalog capture runner
+  authored scenario + variants + deterministic manifest
+            |
+Catalog compiler
+  boundary validation + taxonomy/flow compilation
+            |
+React catalog
+  canvas renderer + filtering + variant navigation
+```
+
+The module seams are:
+
+- `scripts/capture-claw-drive.ts`: executes the canonical state scenario against one or more variants.
+- `catalog/schema.ts`: versioned persisted and browser data contracts.
+- `catalog/authoring.ts`: validates the capture graph and compiles authored metadata.
+- `src/components/TerminalFrame.tsx`: derives canvas pixels from normalized frames.
+- `src/App.tsx`: owns active variant and selected screen state.
+
+## State Addresses
+
+Executable states have canonical `<flow-id>/<state-id>` addresses. The catalog viewer's **Copy ID** action copies that address in flow mode. In screen and UI-element modes it copies the standalone capture ID.
+
+Resolve and reproduce an executable state with:
+
+```bash
+bun run reproduce -- patch-success-lifecycle/permission-prompt \
+  --claw /path/to/claw
+```
+
+The command executes the recipe only through the selected state and prints the path to a normalized `claw-terminal-frame-v1` artifact. `apps/catalog/scenarios/index.ts` is the executable-flow registry used for string resolution. An address is agent-replayable only after its flow is registered there; narrative catalog flows that have not migrated to executable recipes are browse-only.
+
+## Protocol Convention
+
+Keep Drive `--command.ui.*` names and parameter shapes identical to the frontend portion of the canonical Claw simulation protocol. The raw-frame command is `ui.capture` with no parameters.
+
+Protocol changes originate in Claw, then are copied directly into Drive. Do not add aliases, convenience protocol commands, or backend LLM controls to the CLI.
+
+`ui.capture` landed on Claw's `v2` branch in enophics/claw#37135.
+
+## Frame Contract
+
+`claw-terminal-frame-v1` is the authoritative visual artifact. It contains:
+
+- `cols`, `rows`, and cursor coordinates.
+- Lines of run-length-encoded spans.
+- Span text and display-cell width.
+- Resolved RGBA foreground/background tuples.
+- OpenTUI text-attribute bits.
+
+PNG is not authoritative. Do not reintroduce routine checked-in PNG capture.
+
+The browser renderer must preserve the canonical 10 by 20 pixel cell geometry and use the bundled Commit Mono and Noto symbol/math fallback stack. Ordinary Unicode symbols belong in fallback fonts, not hand-drawn code. Render only terminal cell primitives such as solid blocks and structural bars geometrically. Cell geometry, attribute bits, and the block/bar glyph table are shared with the Drive PNG renderer through `claw-drive/frame`; extend that module instead of hand-syncing constants.
+
+The frame format is renderer-neutral. An SVG exporter should consume the same frame artifacts rather than changing capture.
+
+## Variants
+
+Variants are independent capture environments, not duplicated screen definitions.
+
+```bash
+bun run capture -- \
+  --claw /path/to/claw \
+  --revision v2~1 \
+  --revision v2 \
+  --theme claw \
+  --theme rosepine
+```
+
+Each variant must have:
+
+- A unique lowercase slug ID.
+- An Claw checkout path.
+- A recorded checkout basename and Git revision.
+- An optional Claw theme name.
+
+Variants run concurrently with separate `ClawDriver` instances. Steps inside a variant are sequential because later permission, question, subagent, and session states depend on earlier actions. Preserve deterministic manifest ordering regardless of execution concurrency.
+
+The MVP displays one active variant at a time. In the viewer, left/right moves through flow steps and up/down changes the active variant. Do not add split comparison unless explicitly requested.
+
+## Authored And Generated Files
+
+Edit these by hand:
+
+- `catalog/authored/taxonomies.ts`
+- `catalog/authored/screens.ts`
+- `catalog/authored/flows.ts`
+- Capture scenario code and application source.
+
+Generate, never hand-edit:
+
+- `public/captures/**/*.frame.json`
+- `public/drive-captures.json`
+- `public/catalog.json`
+- `dist/`
+
+If Claw UI copy drifts, inspect the current target checkout and update exact markers. Do not paper over synchronization failures with large unconditional sleeps.
+
+## Scope
+
+- Annotations are URL-fragment/localStorage state only; GitHub remains the durable issue store. Do not add accounts, OAuth, uploads, or anonymous writes without an explicit product decision.
+- Claw Drive is the generic published package in this monorepo (`packages/drive`); this app owns everything Claw-catalog-specific, and the package must not import the app.
+- The catalog app is private and deployed only as internal developer tooling under `dev.claw.ai/lab`.
+
+## Verification
+
+After capture or schema changes, run:
+
+```bash
+bun run generate
+bun run typecheck
+bun run test
+bun run build
+bunx oxlint src catalog scripts server.ts worker.ts
+```
+
+For UI changes, verify in a real browser at desktop and mobile widths:
+
+- Every expected canvas loads without console errors.
+- Intrinsic dimensions equal `cols * 10` by `rows * 20`.
+- Left/right moves through flow steps; up/down switches variants.
+- Up/down moves screens only inside the viewer.
+- The page has no horizontal overflow on mobile.
+
+For protocol changes, also run the Claw simulation tests and the full Claw Drive test suite.
+
+## Deployment
+
+The catalog deploys to <https://dev.claw.ai/lab/catalog> through `.github/workflows/deploy-catalog.yml`. The workflow runs automatically for relevant changes merged to `main` and can be triggered manually from GitHub Actions or with:
+
+```bash
+gh workflow run deploy-catalog.yml --ref main -R enophics/claw-drive
+```
+
+The workflow validates Drive and the catalog before deploying. It requires the repository Actions secret `CLOUDFLARE_API_TOKEN`, scoped to edit Workers and routes in the Enophic Cloudflare account. `wrangler.jsonc` pins that account; do not remove or replace the account ID with a secret.
+
+After triggering a deployment, wait for the workflow and verify the live route:
+
+```bash
+gh run watch --exit-status -R enophics/claw-drive
+curl --fail --silent --show-error --output /dev/null https://dev.claw.ai/lab/catalog
+```
+
+Do not deploy from a feature branch. For an exceptional local deployment, run `bun run deploy` from `apps/catalog` only after `bun run check`, and confirm `bunx wrangler whoami` has access to the Enophic account.
+
+## Dependencies
+
+The catalog consumes Claw Drive as a Bun workspace dependency (`"claw-drive": "workspace:*"`) and imports only its published entry points (`claw-drive`, `claw-drive/driver`, `claw-drive/client` for protocol schemas, and the browser-safe `claw-drive/frame` for renderer geometry). Never import package-internal `src/` paths.

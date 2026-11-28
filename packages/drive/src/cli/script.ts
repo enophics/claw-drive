@@ -1,0 +1,276 @@
+import { resolve } from "node:path"
+import { pathToFileURL } from "node:url"
+import * as Deferred from "effect/Deferred"
+import * as Effect from "effect/Effect"
+import * as Schema from "effect/Schema"
+import * as ClawDriver from "../driver/index.js"
+import type * as ClawTui from "../driver/client.js"
+import * as ClawUi from "../driver/ui.js"
+import * as ClawGui from "../driver/gui.js"
+import * as PreparedDriver from "../driver/prepared.js"
+import type * as ClawInstance from "../instance/runtime.js"
+import { createScriptFileSystem } from "../script/filesystem.js"
+import { hasGitMetadata } from "../script/project.js"
+import { Names as ToolNames } from "../tool/types.js"
+import type {
+  AutomaticScriptDefinition,
+  GuiScriptDefinition,
+  ScriptDefinition,
+} from "../script/types.js"
+
+export const loadScript = Effect.fn("DriveCli.loadScript")((file: string) =>
+  Effect.tryPromise({
+    try: async () => {
+      const module: unknown = await import(pathToFileURL(resolve(file)).href)
+      return isRecord(module) ? { default: module.default } : {}
+    },
+    catch: (cause) => cause,
+  }).pipe(
+    Effect.flatMap((module) =>
+      isScriptDefinition(module.default)
+        ? Effect.succeed(module.default)
+        : Effect.fail(new Error("script must default-export defineScript(...)")),
+    ),
+  ),
+)
+
+export const runScript = Effect.fn("DriveCli.runScript")(function* (
+  script: ScriptDefinition,
+  instance: ClawInstance.Instance,
+  onScreenshot?: (path: string) => void,
+  onRecording?: (path: string) => void,
+  onReady?: () => void,
+) {
+  const prepared = yield* PreparedDriver.make(instance, {
+    visible: instance.visible,
+    launch: "launch" in script ? "manual" : "automatic",
+    tuiName: "default",
+    tui: script.tui,
+    ...(script.llm === undefined ? {} : { llm: script.llm }),
+  })
+  const protectGit = yield* Effect.promise(() =>
+    hasGitMetadata(instance.directory),
+  )
+  const operationFailure = yield* Deferred.make<never, unknown>()
+  // Only control-plane unresponsiveness (UiTimeoutError) aborts the run.
+  // Wait deadlines (UiWaitTimeoutError) are ordinary script failures that
+  // scripts may catch to branch on "did X appear in time?".
+  const runUi = <A, E>(effect: Effect.Effect<A, E>) =>
+    effect.pipe(
+      Effect.tapError((cause) =>
+        cause instanceof ClawDriver.UiTimeoutError
+          ? Deferred.fail(operationFailure, cause).pipe(Effect.asVoid)
+          : Effect.void,
+      ),
+    )
+  const recordings = new Set<string>()
+  const reportRecording = (path: string) => {
+    if (recordings.has(path)) return
+    recordings.add(path)
+    onRecording?.(path)
+  }
+  const adaptUi = (ui: ClawUi.Ui): ClawUi.Ui => {
+    const transformed = ClawUi.transform(ui, runUi)
+    return {
+      ...transformed,
+      screenshot: (name) =>
+        transformed.screenshot(name).pipe(
+          Effect.tap((path) =>
+            Effect.sync(() => onScreenshot?.(path)),
+          ),
+        ),
+    }
+  }
+  const adaptTui = (tui: ClawTui.Tui): ClawTui.Tui => {
+    const recording = tui.recording
+    return {
+      ui: adaptUi(tui.ui),
+      close: tui.close,
+      ...(recording === undefined
+        ? {}
+        : {
+            recording: {
+              path: recording.path,
+              timeline: recording.timeline,
+              mark: recording.mark,
+              finish: () =>
+                runUi(recording.finish()).pipe(
+                  Effect.tap((path) =>
+                    Effect.sync(() => reportRecording(path)),
+                  ),
+                ),
+            },
+          }),
+    }
+  }
+  const tuiOptions = (options?: ClawTui.TuiOptions) => ({
+    ...("launch" in script ? script.tui : undefined),
+    ...options,
+  })
+  function launchTui(
+    options?: ClawTui.TuiOptions,
+  ): ReturnType<ClawTui.Tuis["launch"]>
+  function launchTui(
+    name: string,
+    options?: ClawTui.TuiOptions,
+  ): ReturnType<ClawTui.Tuis["launch"]>
+  function launchTui(
+    nameOrOptions?: string | ClawTui.TuiOptions,
+    options?: ClawTui.TuiOptions,
+  ) {
+    const launched = typeof nameOrOptions === "string"
+      ? prepared.tuis.launch(nameOrOptions, tuiOptions(options))
+      : prepared.tuis.launch(tuiOptions(nameOrOptions))
+    return launched.pipe(
+      Effect.tap(() => Effect.sync(() => onReady?.())),
+      Effect.map(adaptTui),
+    )
+  }
+  const tuis: ClawTui.Tuis = { launch: launchTui }
+  const context = {
+    fs: createScriptFileSystem(instance.directory, {
+      git: protectGit,
+    }),
+    tuis,
+    server: {
+      launch: () => prepared.server.launch().pipe(Effect.tap(() => Effect.sync(() => onReady?.()))),
+      kill: prepared.server.kill,
+    },
+    llm: prepared.llm,
+    network: prepared.network,
+    tools: prepared.tools,
+    artifacts: instance.artifacts,
+    directory: instance.directory,
+    environment: instance.environment,
+  }
+  const primaryTui = prepared.primary
+  const automatic = (definition: AutomaticScriptDefinition) => {
+    if (primaryTui === undefined || prepared.driver === undefined)
+      return Effect.fail(
+        new Error("automatic script did not launch its primary TUI"),
+      )
+    const tui = adaptTui(primaryTui)
+    return definition.run({
+      ...context,
+      claw: prepared.driver.claw,
+      tui,
+      ui: tui.ui,
+      gui: undefined,
+    })
+  }
+  const automaticGui = (definition: GuiScriptDefinition) =>
+    Effect.gen(function* () {
+      const claw = yield* prepared.server.launch()
+      const { gui, failure } = yield* ClawGui.launch(instance, definition.gui)
+      onReady?.()
+      return yield* Effect.raceFirst(
+        definition.run({ ...context, claw, tui: undefined, ui: undefined, gui }),
+        failure,
+      )
+    })
+  const execution =
+    !("launch" in script)
+      ? automatic(script)
+      : script.launch === "gui"
+        ? automaticGui(script)
+        : script.run({ ...context, tui: null, ui: null, gui: undefined })
+  if (!Effect.isEffect(execution))
+    return yield* Effect.fail(new Error("script run must return an Effect"))
+  if (primaryTui !== undefined) onReady?.()
+  yield* Effect.raceAllFirst([
+    execution,
+    Deferred.await(operationFailure),
+    prepared.failure.pipe(
+      Effect.catchIf(isZeroStatusTuiExit, () => Effect.void),
+    ),
+  ])
+  const report = yield* prepared.settle()
+  for (const path of report.recordings) reportRecording(path)
+  return undefined
+})
+
+function isZeroStatusTuiExit(cause: unknown) {
+  return (
+    cause instanceof ClawDriver.ClawDriverError &&
+    cause.operation === "tui.exit" &&
+    cause.message.endsWith("status 0")
+  )
+}
+
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+}
+
+function isScriptDefinition(value: unknown): value is ScriptDefinition {
+  if (!isRecord(value)) return false
+  return (
+    value.kind === "claw-drive/script" &&
+    typeof value.run === "function" &&
+    (value.project === undefined || isScriptProject(value.project)) &&
+    (value.config === undefined || isJsonObject(value.config)) &&
+    (value.tuiConfig === undefined || isJsonObject(value.tuiConfig)) &&
+    (value.setup === undefined || typeof value.setup === "function") &&
+    (value.tools === undefined || isToolConfiguration(value.tools)) &&
+    (value.network === undefined || typeof value.network === "boolean") &&
+    (value.llm === undefined || isLlmOptions(value.llm)) &&
+    (value.tui === undefined || isTuiOptions(value.tui)) &&
+    (value.gui === undefined || isGuiOptions(value.gui)) &&
+    (!("launch" in value) || value.launch === "manual" || value.launch === "gui")
+  )
+}
+
+function isGuiOptions(value: unknown) {
+  return (
+    isRecord(value) &&
+    (value.app === undefined || typeof value.app === "string") &&
+    (value.env === undefined ||
+      (isRecord(value.env) && Object.values(value.env).every((item) => typeof item === "string"))) &&
+    (value.timeout === undefined || (typeof value.timeout === "number" && value.timeout > 0))
+  )
+}
+
+function isToolConfiguration(value: unknown) {
+  return typeof value === "function" || Schema.is(ToolNames)(value)
+}
+
+function isLlmOptions(value: unknown) {
+  if (!isRecord(value)) return false
+  if (value.requestTimeout !== undefined && typeof value.requestTimeout !== "number")
+    return false
+  return (
+    value.settlementTimeout === undefined ||
+    typeof value.settlementTimeout === "number"
+  )
+}
+
+function isTuiOptions(value: unknown) {
+  if (!isRecord(value)) return false
+  if (value.recording !== undefined && typeof value.recording !== "boolean")
+    return false
+  if (value.viewport === undefined) return true
+  if (!isRecord(value.viewport)) return false
+  return (
+    typeof value.viewport.cols === "number" &&
+    Number.isFinite(value.viewport.cols) &&
+    typeof value.viewport.rows === "number" &&
+    Number.isFinite(value.viewport.rows)
+  )
+}
+
+function isJsonObject(value: unknown) {
+  if (!isRecord(value)) return false
+  const prototype = Object.getPrototypeOf(value)
+  return prototype === Object.prototype || prototype === null
+}
+
+function isScriptProject(value: unknown) {
+  if (!isRecord(value)) return false
+  if (value.git !== undefined && typeof value.git !== "boolean") return false
+  if (value.files === undefined) return true
+  if (!isRecord(value.files)) return false
+  const prototype = Object.getPrototypeOf(value.files)
+  if (prototype !== Object.prototype && prototype !== null) return false
+  return Object.values(value.files).every(
+    (contents) => typeof contents === "string" || contents instanceof Uint8Array,
+  )
+}

@@ -1,0 +1,80 @@
+import { join } from "node:path"
+import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem"
+import {
+  Claw as ClawService,
+  type ClawClient,
+} from "@clawers/client/effect"
+import * as Service from "@clawers/client/effect/service"
+import * as Effect from "effect/Effect"
+import * as FileSystem from "effect/FileSystem"
+import {
+  FetchHttpClient,
+  HttpClient,
+  HttpClientRequest,
+} from "effect/http"
+import { projectDirectory } from "../instance/instance.js"
+import { error, type ClawDriverError } from "./error.js"
+
+export type Claw = ClawClient
+
+const makeWithServices = Effect.fn("Claw.make")(function* (
+  artifacts: string,
+  directory: string,
+) {
+  const state = join(artifacts, "home", ".local", "state", "claw")
+  const fs = yield* FileSystem.FileSystem
+  const discovered = yield* fs.readDirectory(state).pipe(
+    Effect.catch(() => Effect.succeed([])),
+  )
+  const names = [
+    "service-local.json",
+    "service.json",
+    ...discovered
+      .filter((name) => /^service-[^.]+\.json$/.test(name))
+      .sort()
+      .filter((name) => name !== "service-local.json"),
+  ]
+  let endpoint: Service.Endpoint | undefined
+  for (const name of names) {
+    endpoint = yield* Service.discover({ file: join(state, name) })
+    if (endpoint !== undefined) break
+  }
+  if (endpoint === undefined)
+    return yield* Effect.fail(
+      error("claw.connect", "Claw service registration was not found"),
+    )
+
+  return yield* Effect.gen(function* () {
+    const base = yield* HttpClient.HttpClient
+    const located = base.pipe(
+      HttpClient.mapRequest(
+        HttpClientRequest.setHeader(
+          "x-claw-directory",
+          encodeURIComponent(directory),
+        ),
+      ),
+    )
+    const http = endpoint.auth === undefined
+      ? located
+      : located.pipe(
+          HttpClient.mapRequest(
+            HttpClientRequest.basicAuth(
+              endpoint.auth.username,
+              endpoint.auth.password,
+            ),
+          ),
+        )
+    return yield* ClawService.make({ baseUrl: endpoint.url }).pipe(
+      Effect.provideService(HttpClient.HttpClient, http),
+    )
+  }).pipe(
+    Effect.provide(FetchHttpClient.layer),
+    Effect.mapError((cause) => error("claw.connect", cause)),
+  )
+})
+
+export const make = (
+  artifacts: string,
+  directory = projectDirectory(artifacts),
+): Effect.Effect<Claw, ClawDriverError> =>
+  makeWithServices(artifacts, directory).pipe(Effect.provide(NodeFileSystem.layer))

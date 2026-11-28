@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json.schemastore.org/package.json",
+  "name": "claw-drive-monorepo",
+  "private": true,
+  "packageManager": "bun@1.4.2",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "changeset": "changeset",
+    "check": "bun run --filter '*' check",
+    "test": "bun run --cwd packages/drive test && bun run --cwd apps/catalog test",
+    "catalog": "bun run --cwd apps/catalog dev",
+    "catalog:capture": "bun run --cwd apps/catalog capture",
+    "catalog:reproduce": "bun run --cwd apps/catalog reproduce",
+    "release:version": "changeset version",
+    "release:validate": "bun run --cwd packages/drive release:validate",
+    "release": "bun run release:validate && changeset publish"
+  },
+  "devDependencies": {
+    "@changesets/cli": "3.0.3"
+  },
+  "overrides": {
+    "@effect/platform-node-shared": "4.0.1"
+  }
+}

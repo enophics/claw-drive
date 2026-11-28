@@ -1,0 +1,21 @@
+import { RpcClientError as RpcClientErrors } from "effect/rpc"
+
+export const RpcClientError = RpcClientErrors.RpcClientError
+export type RpcClientError = RpcClientErrors.RpcClientError
+
+export { FileSystemError } from "../project.js"
+
+export { ClawDriverError } from "../driver/error.js"
+export { GuiLaunchError } from "../driver/gui.js"
+export { LlmControllerError, LlmModeError } from "../driver/llm-controller.js"
+export {
+  UiCapabilityError,
+  UiElementAmbiguousError,
+  UiNodeAmbiguousError,
+  UiPredicateError,
+  UiTimeoutError,
+  UiWaitOptionsError,
+  UiWaitTimeoutError,
+} from "../driver/ui.js"
+export { SimulationCompatibilityError } from "../simulation/connector.js"
+export { SimulationRequestError } from "../simulation/rpc.js"

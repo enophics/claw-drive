@@ -1,0 +1,22 @@
+import type {
+  AutomaticScriptDefinition,
+  GuiScriptDefinition,
+  ManualScriptDefinition,
+  ScriptDefinition,
+  ScriptDefinitionInput,
+} from "./types.js"
+
+type Defined<Definition> = Definition & {
+  readonly kind: "claw-drive/script"
+}
+
+export function defineScript(script: ManualScriptDefinition): Defined<ManualScriptDefinition>
+export function defineScript(script: GuiScriptDefinition): Defined<GuiScriptDefinition>
+export function defineScript(
+  script: AutomaticScriptDefinition,
+): Defined<AutomaticScriptDefinition>
+export function defineScript(script: ScriptDefinitionInput): ScriptDefinition {
+  return { ...script, kind: "claw-drive/script" }
+}
+
+export type * from "./types.js"
