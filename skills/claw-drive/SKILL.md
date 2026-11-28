@@ -18,7 +18,7 @@ instance.
 Browse and copy Claw terminal state IDs from:
 
 ```text
-https://dev.claw.ai/lab/catalog
+https://dev.claw.sc/lab/catalog
 ```
 
 Replayable flow states expose canonical `<flow-id>/<state-id>` addresses, for example:

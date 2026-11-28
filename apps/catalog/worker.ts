@@ -17,7 +17,7 @@ let catalogCache: Promise<CatalogIndex> | undefined
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const response = await respond(request, env)
-    // The catalog lives on dev.claw.ai only, and nothing there may be indexed in place of claw.ai.
+    // The catalog lives on dev.claw.sc only, and nothing there may be indexed in place of claw.sc.
     const marked = new Response(response.body, response)
     marked.headers.set("X-Robots-Tag", "noindex, nofollow")
     return marked

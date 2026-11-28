@@ -8,7 +8,7 @@ describe("catalog feedback", () => {
       feedbackIssueUrl({
         title: "Skill picker",
         identifier: "skill-picker",
-        deepLink: "https://dev.claw.ai/lab/catalog?screen=skill-picker&set=claw",
+        deepLink: "https://dev.claw.sc/lab/catalog?screen=skill-picker&set=claw",
         variant: "claw",
       }),
     )
@@ -27,7 +27,7 @@ describe("catalog feedback", () => {
       variant: "claw",
       annotations: [{ id: "one", row: 4, column: 12, note: "This label needs more contrast." }],
     }
-    const url = new URL(annotationUrl("https://dev.claw.ai/lab/catalog?screen=skill-picker", document))
+    const url = new URL(annotationUrl("https://dev.claw.sc/lab/catalog?screen=skill-picker", document))
 
     expect(url.hash).toStartWith("#annotations=")
     expect(readAnnotations(url, "skill-picker", "claw")).toEqual(document.annotations)
@@ -41,7 +41,7 @@ describe("catalog feedback", () => {
       feedbackIssueUrl({
         title: "Skill picker",
         identifier: "skill-picker",
-        deepLink: annotationUrl("https://dev.claw.ai/lab/catalog?screen=skill-picker", document),
+        deepLink: annotationUrl("https://dev.claw.sc/lab/catalog?screen=skill-picker", document),
         variant: "claw",
         annotations,
         document,

@@ -1,6 +1,6 @@
 # Claw Terminal Catalog
 
-Internal deployment: <https://dev.claw.ai/lab/catalog>
+Internal deployment: <https://dev.claw.sc/lab/catalog>
 
 Capture a reproducible catalog of Claw terminal states from local checkouts, browse every state in one web app, and flip between themes or branches without changing the selected screen.
 
@@ -214,7 +214,7 @@ The application deploys as a Cloudflare Worker with static assets:
 bun run deploy
 ```
 
-Current deployment: https://dev.claw.ai/lab/catalog
+Current deployment: https://dev.claw.sc/lab/catalog
 
 ## Troubleshooting
 

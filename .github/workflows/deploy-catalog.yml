@@ -25,7 +25,7 @@ jobs:
     timeout-minutes: 20
     environment:
       name: catalog-dev
-      url: https://dev.claw.ai/lab/catalog
+      url: https://dev.claw.sc/lab/catalog
     permissions:
       id-token: write
       contents: read
@@ -71,4 +71,4 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ steps.cloudflare-token.outputs.token }}
 
       - name: Verify deployment
-        run: curl --fail --retry 5 --retry-all-errors --retry-delay 2 --silent --show-error --output /dev/null https://dev.claw.ai/lab/catalog
+        run: curl --fail --retry 5 --retry-all-errors --retry-delay 2 --silent --show-error --output /dev/null https://dev.claw.sc/lab/catalog

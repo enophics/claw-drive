@@ -13,12 +13,12 @@
   },
   "routes": [
     {
-      "pattern": "dev.claw.ai/lab/catalog",
-      "zone_name": "dev.claw.ai",
+      "pattern": "dev.claw.sc/lab/catalog",
+      "zone_name": "dev.claw.sc",
     },
     {
-      "pattern": "dev.claw.ai/lab/catalog/*",
-      "zone_name": "dev.claw.ai",
+      "pattern": "dev.claw.sc/lab/catalog/*",
+      "zone_name": "dev.claw.sc",
     },
   ],
 }

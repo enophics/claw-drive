@@ -52,7 +52,7 @@ describe("instance configuration", () => {
           }`,
           ".claw/cli.json": `{
             // CLI fixtures also accept comments and trailing commas
-            "$schema": "https://claw.ai/v2/cli.json",
+            "$schema": "https://claw.sc/v2/cli.json",
             "theme": { "name": "tokyonight", "mode": "light" },
             "session": { "new_location": "launch" },
             "keybinds": { "app.exit": ["ctrl+c", "ctrl+d"] },
@@ -94,7 +94,7 @@ describe("instance configuration", () => {
       items: ["declared"],
     })
     const cli = {
-      $schema: "https://claw.ai/v2/cli.json",
+      $schema: "https://claw.sc/v2/cli.json",
       theme: { name: "claw", mode: "light" },
       session: { new_location: "inherit" },
       keybinds: { "app.exit": ["ctrl+x"], "session.new": "ctrl+n" },

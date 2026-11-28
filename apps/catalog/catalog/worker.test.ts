@@ -19,10 +19,10 @@ const catalog = {
 
 describe("catalog worker", () => {
   test("asks search engines not to index anything it serves", async () => {
-    const env = { ASSETS: { fetch: async () => Response.redirect("https://dev.claw.ai/lab/catalog/", 307) } }
+    const env = { ASSETS: { fetch: async () => Response.redirect("https://dev.claw.sc/lab/catalog/", 307) } }
     const responses = await Promise.all(
       ["/lab/catalog/captures/x.png", "/lab/catalogue"].map((path) =>
-        worker.fetch(new Request(`https://dev.claw.ai${path}`), env),
+        worker.fetch(new Request(`https://dev.claw.sc${path}`), env),
       ),
     )
     expect(responses.map((response) => response.headers.get("X-Robots-Tag"))).toEqual([
@@ -48,22 +48,22 @@ describe("catalog worker", () => {
   })
 
   test("injects a per-capture Open Graph card for deep links", () => {
-    const tags = metaTags(new URL("https://dev.claw.ai/lab/catalog?screen=home&set=tokyonight"), catalog)
+    const tags = metaTags(new URL("https://dev.claw.sc/lab/catalog?screen=home&set=tokyonight"), catalog)
     expect(tags).toContain('content="Home — Claw Terminal Catalog"')
-    expect(tags).toContain('content="https://dev.claw.ai/lab/catalog/og/home--tokyonight.png"')
+    expect(tags).toContain('content="https://dev.claw.sc/lab/catalog/og/home--tokyonight.png"')
     expect(tags).toContain("Tokyo Night theme")
     expect(tags).toContain('name="twitter:card" content="summary_large_image"')
   })
 
   test("defaults the theme to the first variant", () => {
-    const tags = metaTags(new URL("https://dev.claw.ai/lab/catalog?screen=home"), catalog)
-    expect(tags).toContain('content="https://dev.claw.ai/lab/catalog/og/home--claw.png"')
+    const tags = metaTags(new URL("https://dev.claw.sc/lab/catalog?screen=home"), catalog)
+    expect(tags).toContain('content="https://dev.claw.sc/lab/catalog/og/home--claw.png"')
   })
 
   test("falls back to the default card for unknown or missing captures", () => {
     for (const search of ["", "?screen=missing", "?screen=home&set=missing"]) {
-      const tags = metaTags(new URL(`https://dev.claw.ai/lab/catalog${search}`), catalog)
-      expect(tags).toContain('content="https://dev.claw.ai/lab/catalog/og/default.png"')
+      const tags = metaTags(new URL(`https://dev.claw.sc/lab/catalog${search}`), catalog)
+      expect(tags).toContain('content="https://dev.claw.sc/lab/catalog/og/default.png"')
       expect(tags).toContain('content="Claw Terminal Catalog"')
     }
   })

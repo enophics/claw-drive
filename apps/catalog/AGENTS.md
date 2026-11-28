@@ -116,7 +116,7 @@ If Claw UI copy drifts, inspect the current target checkout and update exact mar
 
 - Annotations are URL-fragment/localStorage state only; GitHub remains the durable issue store. Do not add accounts, OAuth, uploads, or anonymous writes without an explicit product decision.
 - Claw Drive is the generic published package in this monorepo (`packages/drive`); this app owns everything Claw-catalog-specific, and the package must not import the app.
-- The catalog app is private and deployed only as internal developer tooling under `dev.claw.ai/lab`.
+- The catalog app is private and deployed only as internal developer tooling under `dev.claw.sc/lab`.
 
 ## Verification
 
@@ -142,7 +142,7 @@ For protocol changes, also run the Claw simulation tests and the full Claw Drive
 
 ## Deployment
 
-The catalog deploys to <https://dev.claw.ai/lab/catalog> through `.github/workflows/deploy-catalog.yml`. The workflow runs automatically for relevant changes merged to `main` and can be triggered manually from GitHub Actions or with:
+The catalog deploys to <https://dev.claw.sc/lab/catalog> through `.github/workflows/deploy-catalog.yml`. The workflow runs automatically for relevant changes merged to `main` and can be triggered manually from GitHub Actions or with:
 
 ```bash
 gh workflow run deploy-catalog.yml --ref main -R enophics/claw-drive
@@ -154,7 +154,7 @@ After triggering a deployment, wait for the workflow and verify the live route:
 
 ```bash
 gh run watch --exit-status -R enophics/claw-drive
-curl --fail --silent --show-error --output /dev/null https://dev.claw.ai/lab/catalog
+curl --fail --silent --show-error --output /dev/null https://dev.claw.sc/lab/catalog
 ```
 
 Do not deploy from a feature branch. For an exceptional local deployment, run `bun run deploy` from `apps/catalog` only after `bun run check`, and confirm `bunx wrangler whoami` has access to the Enophic account.
